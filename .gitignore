@@ -1,0 +1,40 @@
+## OS / IDE
+.DS_Store
+.idea/
+.vscode/
+
+## Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.Python
+env/
+venv/
+.venv/
+pip-wheel-metadata/
+*.egg-info/
+*.egg
+dist/
+build/
+
+## Logs / Caches
+*.log
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+## App data (do not version control)
+chroma_db/
+chat_history/
+exports/
+*.sqlite3
+**/data_level0.bin
+**/header.bin
+**/length.bin
+**/link_lists.bin
+
+## Node / Web artifacts (if any)
+node_modules/
+
