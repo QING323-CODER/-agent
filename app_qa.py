@@ -1,51 +1,46 @@
-import streamlit as st
-from knowledge_base import KnowledgeBaseService
-import config_data as cfg
-from rag import AgentService
-from file_history_store import get_history
+from datetime import datetime
 
-# 页面基础配置
+import streamlit as st
+
+import config_data as cfg
+from file_history_store import get_history
+from knowledge_base import KnowledgeBaseService
+from rag import AgentService
+
 st.set_page_config(
-    page_title="RAG 智能问答系统", 
-    page_icon="🤖", 
-    layout="wide",
-    initial_sidebar_state="collapsed"
+    page_title="RAG", page_icon="🤖", layout="wide", initial_sidebar_state="collapsed"
 )
 
-# 自定义 CSS 美化界面
-st.markdown("""
+st.markdown(
+    """
 <style>
-    /* 标题样式 */
-    .main-title {
-        font-size: 2.5rem;
-        font-weight: 700;
-        color: #1E3A8A;
-        text-align: center;
-        margin-bottom: 1rem;
-    }
-    .sub-title {
-        font-size: 1.2rem;
-        color: #6B7280;
-        text-align: center;
-        margin-bottom: 2rem;
-    }
-    /* 聊天消息气泡样式微调 */
     .stChatMessage {
         border-radius: 10px;
         padding: 10px;
         margin-bottom: 10px;
     }
-    /* 隐藏默认的 Header 和 Footer 以求简洁 */
     header {visibility: hidden;}
     footer {visibility: hidden;}
+
+    .side-sticky {
+        position: sticky;
+        top: 0.75rem;
+        max-height: calc(100vh - 1.5rem);
+        overflow-y: auto;
+        padding-right: 6px;
+    }
+    .side-sticky::-webkit-scrollbar {
+        width: 6px;
+    }
+    .side-sticky::-webkit-scrollbar-thumb {
+        background: #d1d5db;
+        border-radius: 999px;
+    }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
-# 页面头部
-st.markdown('<div class="main-title">🤖 RAG 智能问答系统</div>', unsafe_allow_html=True)
-st.markdown('<div class="sub-title">基于本地知识库与历史对话的智能助手</div>', unsafe_allow_html=True)
-
-# 初始化 Session State
 if "session_id" not in st.session_state:
     st.session_state["session_id"] = "default_session"
 if "rag" not in st.session_state:
@@ -54,87 +49,195 @@ if "rag" not in st.session_state:
 if "kb" not in st.session_state:
     st.session_state["kb"] = KnowledgeBaseService()
 
-top_bar = st.container()
-with top_bar:
-    col1, col2, col3 = st.columns([3, 1, 1])
-    with col1:
-        new_session_id = st.text_input(
-            "会话ID",
-            value=st.session_state["session_id"],
-            help="修改 ID 可切换到不同的对话",
-        )
-        if new_session_id != st.session_state["session_id"]:
-            st.session_state["session_id"] = new_session_id
-            st.rerun()
-    with col2:
-        if st.button("清空历史", use_container_width=True, type="primary"):
-            hist = get_history(st.session_state["session_id"])
-            hist.clear()
-            st.rerun()
-    with col3:
-        try:
-            kb_count = st.session_state["rag"].vector_service.vector_stores._collection.count()
-            st.caption(f"知识库：{cfg.collection_name}（{kb_count} 条）")
-        except Exception:
-            st.caption("知识库：未连接")
+left_col, center_col, right_col = st.columns([1.1, 2.6, 1.3], gap="large")
 
-uploader = st.expander("上传知识库")
-with uploader:
-    files = st.file_uploader("上传 TXT 文件", type=["txt"], accept_multiple_files=True)
-    if files:
-        for f in files:
-            try:
-                text = f.getvalue().decode("utf-8")
-            except Exception:
-                text = f.getvalue().decode("gbk", errors="ignore")
-            msg = st.session_state["kb"].upload_by_str(text, f.name)
-            st.success(msg)
-        try:
-            kb_count = st.session_state["rag"].vector_service.vector_stores._collection.count()
-            st.info(f"当前条数：{kb_count}")
-        except Exception:
-            pass
-    st.markdown("---")
-    paste = st.text_area("或直接粘贴文本", height=150, placeholder="在此粘贴需要加入知识库的文本")
-    col_ok, _ = st.columns([1, 3])
-    with col_ok:
-        if st.button("添加到知识库", use_container_width=True, type="primary"):
-            if paste and paste.strip():
-                msg = st.session_state["kb"].upload_by_str(paste.strip(), "粘贴内容.txt")
-                st.success(msg)
-                try:
-                    kb_count = st.session_state["rag"].vector_service.vector_stores._collection.count()
-                    st.info(f"当前条数：{kb_count}")
-                except Exception:
-                    pass
+with left_col:
+    st.markdown('<div class="side-sticky">', unsafe_allow_html=True)
+    st.subheader("会话")
+    new_session_id = st.text_input(
+        "会话ID",
+        value=st.session_state["session_id"],
+        label_visibility="visible",
+    )
+    if new_session_id != st.session_state["session_id"]:
+        st.session_state["session_id"] = new_session_id.strip() or "default_session"
+        st.rerun()
+    col_a, col_b = st.columns([1, 1])
+    with col_a:
+        if st.button("新建", width="stretch", key="new_session_btn"):
+            st.session_state["session_id"] = datetime.now().strftime("%Y%m%d_%H%M%S")
+            st.rerun()
+    with col_b:
+        if st.button("清空历史", width="stretch", key="clear_history_left_btn"):
+            get_history(st.session_state["session_id"]).clear()
+            st.rerun()
+    hist_count = len(get_history(st.session_state["session_id"]).messages)
+    st.caption(f"当前历史：{hist_count} 条")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+with right_col:
+    st.markdown('<div class="side-sticky">', unsafe_allow_html=True)
+    st.subheader("工具")
+    try:
+        kb_count = st.session_state["rag"].vector_service.vector_stores._collection.count()
+        st.caption(f"知识库：{cfg.collection_name}（{kb_count} 条）")
+    except Exception:
+        st.caption("知识库：未连接")
+
+    if "show_tool_calls" not in st.session_state:
+        st.session_state["show_tool_calls"] = True
+    st.session_state["show_tool_calls"] = st.checkbox(
+        "在对话中显示工具调用",
+        value=st.session_state["show_tool_calls"],
+        key="show_tool_calls_checkbox",
+    )
+    if "extra_system_prompt" not in st.session_state:
+        st.session_state["extra_system_prompt"] = ""
+    st.session_state["extra_system_prompt"] = st.text_area(
+        "系统提示词（可选）",
+        value=st.session_state["extra_system_prompt"],
+        height=110,
+        key="extra_system_prompt_textarea",
+    )
+
+    session_cfg = {
+        "configurable": {
+            "session_id": st.session_state["session_id"],
+            "show_tool_calls": st.session_state["show_tool_calls"],
+        }
+    }
+    tab_tools, tab_kb, tab_trace = st.tabs(["常用", "知识库", "轨迹"])
+
+    with tab_tools:
+        if st.button("导出历史", width="stretch", key="export_history_btn"):
+            out = st.session_state["rag"].chain.invoke(
+                {
+                    "input": "导出历史",
+                    "extra_system_prompt": st.session_state.get("extra_system_prompt", ""),
+                },
+                config=session_cfg,
+            )
+            st.success(out)
+        export_text = st.text_area("导出文本", height=120, key="export_text_content")
+        if st.button("导出为文件", width="stretch", type="primary", key="export_text_btn"):
+            content = (export_text or "").strip()
+            if not content:
+                st.warning("请输入要导出的文本")
             else:
+                out = st.session_state["rag"].chain.invoke(
+                    {
+                        "input": f"导出文本：{content}",
+                        "extra_system_prompt": st.session_state.get("extra_system_prompt", ""),
+                    },
+                    config=session_cfg,
+                )
+                st.success(out)
+        st.divider()
+        st.markdown(
+            "\n".join(
+                [
+                    "- 入库文件：上传 txt/md/json（json 自动按世界书解析）",
+                    "- 清空历史：清空当前会话消息",
+                    "- 导出历史：导出当前会话为 Markdown",
+                ]
+            )
+        )
+
+    with tab_kb:
+        files = st.file_uploader(
+            "入库文件",
+            type=["txt", "md", "json"],
+            accept_multiple_files=True,
+            key="kb_upload_files",
+        )
+        if files:
+            for f in files:
+                try:
+                    text = f.getvalue().decode("utf-8")
+                except Exception:
+                    text = f.getvalue().decode("gbk", errors="ignore")
+                if f.name.lower().endswith(".json"):
+                    try:
+                        msg = st.session_state["kb"].upload_lorebook_json_str(text, f.name)
+                    except Exception as e:
+                        st.error(f"JSON 世界书解析失败：{f.name}（{e}）")
+                        continue
+                else:
+                    msg = st.session_state["kb"].upload_by_str(text, f.name)
+                st.success(msg)
+
+        paste = st.text_area("粘贴入库", height=110, key="kb_paste_text")
+        if st.button("添加", width="stretch", type="primary", key="kb_paste_btn"):
+            content = (paste or "").strip()
+            if not content:
                 st.warning("请输入文本")
+            else:
+                msg = st.session_state["kb"].upload_by_str(content, "粘贴内容.txt")
+                st.success(msg)
 
-# Agent 帮助
-with st.expander("Agent 命令帮助"):
-    st.markdown("""
-    - 查看历史｜显示历史：查看当前会话最近消息
-    - 清空历史：清空当前会话消息
-    - 知识库统计｜显示知识库：查看向量库条数
-    - 入库：文本内容 —— 将文本写入知识库
-    - 入库文件：文件路径 —— 读取文件内容写入知识库
-    - 检索：查询词 —— 从知识库检索相关片段
-    - 导出文本：内容 —— 保存一段文本到 exports 目录
-    - 导出历史 —— 将当前会话历史导出为 Markdown
-    """)
+        st.divider()
+        try:
+            files_stats = st.session_state["kb"].list_files()
+        except Exception as e:
+            files_stats = []
+            st.error(f"无法读取知识库文件列表：{e}")
+        if files_stats:
+            st.dataframe(files_stats, width="stretch", hide_index=True)
+            filenames = [f.get("filename") for f in files_stats if f.get("filename")]
+            selected = st.multiselect("删除文件", options=filenames, key="kb_delete_files")
+            confirm = st.checkbox("确认删除选中文件", key="kb_delete_confirm")
+            if st.button("删除选中", width="stretch", type="primary", key="kb_delete_btn"):
+                if not selected:
+                    st.warning("请先选择要删除的文件")
+                elif not confirm:
+                    st.warning("请勾选确认删除")
+                else:
+                    removed_total = 0
+                    for fn in selected:
+                        try:
+                            removed_total += st.session_state["kb"].delete_by_filename(fn)
+                        except Exception as e:
+                            st.error(f"删除失败：{fn}（{e}）")
+                    st.success(f"已删除 {len(selected)} 个文件（向量条目约 {removed_total} 条）")
+                    st.rerun()
 
-# 主聊天区域
-chat_container = st.container()
+            st.divider()
+            clear_confirm = st.checkbox("确认清空整个知识库", key="kb_clear_confirm")
+            if st.button("清空知识库", width="stretch", key="kb_clear_btn"):
+                if not clear_confirm:
+                    st.warning("请勾选确认清空")
+                else:
+                    removed = st.session_state["kb"].delete_all()
+                    st.success(f"已清空知识库（删除 {removed} 条向量）")
+                    st.rerun()
+        else:
+            st.caption("知识库暂无可管理的文件记录")
 
-with chat_container:
+    with tab_trace:
+        trace = []
+        try:
+            trace = st.session_state["rag"].chain.get_trace(st.session_state["session_id"])
+        except Exception:
+            trace = []
+        if st.button("清空轨迹", width="stretch", key="clear_trace_btn"):
+            try:
+                st.session_state["rag"].chain.clear_trace(st.session_state["session_id"])
+            except Exception:
+                pass
+            st.rerun()
+        st.caption(f"当前会话：{st.session_state['session_id']}（{len(trace)} 条）")
+        if trace:
+            st.json(trace[-120:])
+        else:
+            st.caption("暂无轨迹")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+with center_col:
+    st.subheader("对话")
     history = get_history(st.session_state["session_id"]).messages
-    
-    # 如果没有历史记录，显示欢迎语
     if not history:
         with st.chat_message("assistant", avatar="🤖"):
-            st.write("你好！我是你的 RAG 智能助手。我已经学习了本地知识库，请随时向我提问！")
-            
-    # 渲染历史消息
+            st.write("你好！我会基于知识库与对话历史回答问题。")
     for m in history:
         role = "user"
         avatar = "👤"
@@ -144,51 +247,41 @@ with chat_container:
         with st.chat_message(role, avatar=avatar):
             st.markdown(m.content)
 
-# 底部输入框
-prompt = st.chat_input("输入你的问题，按回车发送...")
+prompt = st.chat_input("输入你的问题，按回车发送…")
 if prompt:
-    # 立即在界面显示用户输入
-    with st.chat_message("user", avatar="👤"):
-        st.markdown(prompt)
-    
-    # 调用 RAG 生成回答
-    with st.chat_message("assistant", avatar="🤖"):
-        cfg = {"configurable": {"session_id": st.session_state["session_id"]}}
-        placeholder = st.empty()
-        text_parts = []
-        try:
-            for chunk in st.session_state["rag"].chain.stream({"input": prompt}, config=cfg):
-                if chunk is None:
-                    continue
-                if isinstance(chunk, str):
-                    text_parts.append(chunk)
-                else:
-                    text_parts.append(getattr(chunk, "content", str(chunk)))
-                placeholder.markdown("".join(text_parts))
-        except Exception:
-            with st.spinner("正在检索知识库并生成回答..."):
-                out = st.session_state["rag"].chain.invoke({"input": prompt}, config=cfg)
-                placeholder.markdown(out)
-
-trace = []
-try:
-    trace = st.session_state["rag"].chain.get_trace(st.session_state["session_id"])
-except Exception:
-    trace = []
-
-with st.expander("执行轨迹/工具调用日志"):
-    col_a, col_b = st.columns([1, 3])
-    with col_a:
-        if st.button("清空轨迹", use_container_width=True):
+    with center_col:
+        with st.chat_message("user", avatar="👤"):
+            st.markdown(prompt)
+        with st.chat_message("assistant", avatar="🤖"):
+            cfg_session = {
+                "configurable": {
+                    "session_id": st.session_state["session_id"],
+                    "show_tool_calls": st.session_state.get("show_tool_calls", True),
+                }
+            }
+            placeholder = st.empty()
+            text_parts = []
             try:
-                st.session_state["rag"].chain.clear_trace(st.session_state["session_id"])
+                for chunk in st.session_state["rag"].chain.stream(
+                    {
+                        "input": prompt,
+                        "extra_system_prompt": st.session_state.get("extra_system_prompt", ""),
+                    },
+                    config=cfg_session,
+                ):
+                    if chunk is None:
+                        continue
+                    if isinstance(chunk, str):
+                        text_parts.append(chunk)
+                    else:
+                        text_parts.append(getattr(chunk, "content", str(chunk)))
+                    placeholder.markdown("".join(text_parts))
             except Exception:
-                pass
-            st.rerun()
-    with col_b:
-        st.caption(f"当前会话：{st.session_state['session_id']}（{len(trace)} 条）")
-    if trace:
-        st.json(trace[-100:])
-    else:
-        st.caption("暂无轨迹")
-
+                out = st.session_state["rag"].chain.invoke(
+                    {
+                        "input": prompt,
+                        "extra_system_prompt": st.session_state.get("extra_system_prompt", ""),
+                    },
+                    config=cfg_session,
+                )
+                placeholder.markdown(out)

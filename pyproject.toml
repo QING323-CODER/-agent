@@ -1,0 +1,12 @@
+[tool.black]
+line-length = 100
+target-version = ["py310"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+exclude = ["chroma_db", "chat_history", "exports"]
+
+[tool.ruff.lint]
+extend-select = ["B", "I", "UP"]
+extend-ignore = ["B008"]
